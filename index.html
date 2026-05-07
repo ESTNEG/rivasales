@@ -1,0 +1,2580 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RIVA Sales Navigator</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Inter', sans-serif; }
+    body { margin: 0; padding: 0; background: linear-gradient(180deg, #f9fafb 0%, #f3f4f6 100%); min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+const { useState } = React;
+
+
+function RIVADecisionTree() {
+  const [currentStep, setCurrentStep] = useState('welcome');
+  const [answers, setAnswers] = useState({});
+  const [surveyNotes, setSurveyNotes] = useState([]);
+
+  // ステップ管理
+  const [flowPath, setFlowPath] = useState([]);
+
+  const addAnswer = (key, value) => {
+    setAnswers({ ...answers, [key]: value });
+  };
+
+  const addSurveyNote = (note) => {
+    setSurveyNotes([...surveyNotes, note]);
+  };
+
+  const navigateTo = (step) => {
+    setFlowPath([...flowPath, currentStep]);
+    setCurrentStep(step);
+  };
+
+  const goBack = () => {
+    if (flowPath.length > 0) {
+      const previousStep = flowPath[flowPath.length - 1];
+      setFlowPath(flowPath.slice(0, -1));
+      setCurrentStep(previousStep);
+    }
+  };
+
+  const handleRestart = () => {
+    setCurrentStep('welcome');
+    setAnswers({});
+    setSurveyNotes([]);
+    setFlowPath([]);
+  };
+
+  // 立て数に応じた削減率を計算
+  const calculateReductionPercent = (turretCount) => {
+    if (turretCount <= 10) return 0;
+    const ratio = 1 - 10 / turretCount; // 1 - 10/N
+    return ratio * 100; // パーセント表示
+  };
+
+  // 粉体削減計算
+  const calculatePowderReduction = () => {
+    const turretCount = answers.turret_count || 10;
+    const reductionPercent = calculateReductionPercent(turretCount);
+    const powderMinimum = answers.powder_minimum || 0;
+    const pricePerGram = answers.powder_price_per_gram || 0;
+    const weeklyChangeovers = answers.weekly_changeovers || 0;
+    
+    const powderPerChangeover = powderMinimum; // 1回あたりの粉体使用量
+    const totalChangeovers = weeklyChangeovers * 45; // 年間切り替え回数
+    const yearlyPowder = powderPerChangeover * totalChangeovers; // 年間粉体使用量（g）
+    const reducedPowder = yearlyPowder * (reductionPercent / 100); // 削減粉体量（g）
+    const savedCost = reducedPowder * pricePerGram; // 削減金額
+    
+    return {
+      yearlyPowder,
+      reducedPowder,
+      savedCost,
+      reductionPercent
+    };
+  };
+
+  // 年間削減時間計算
+  const calculateYearlyReduction = (weeklyChangeovers) => {
+    const timePerChangeover = answers.changeover_time || 0; // 1回あたりの時間（分）
+    const totalChangeovers = weeklyChangeovers * 45; // 年間の切り替え回数
+    const yearlyTime = timePerChangeover * totalChangeovers; // 年間の総時間（分）
+    const turretCount = answers.turret_count || 10;
+    const reductionPercent = calculateReductionPercent(turretCount); // 立て数から削減率を計算
+    const reduction = yearlyTime * (reductionPercent / 100); // 削減時間（分）
+    return {
+      yearlyTime,
+      reduction,
+      reductionPercent,
+      totalChangeovers,
+      turretCount
+    };
+  };
+
+  // Welcome Screen
+  if (currentStep === 'welcome') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 flex items-center justify-center p-4">
+        <div
+          className="bg-white rounded-2xl shadow-2xl p-8 md:p-12 max-w-2xl w-full border border-slate-200"
+        >
+          <div className="text-center space-y-6">
+            <div className="inline-block">
+              <div className="bg-gradient-to-r from-indigo-600 to-blue-700 text-white px-6 py-2 rounded-lg text-sm font-bold tracking-wider">
+                RIVA SALES NAVIGATOR
+              </div>
+            </div>
+            
+            <h1 className="text-4xl md:text-5xl font-bold text-slate-900 leading-tight">
+              RIVA/PICCOLA<br/>提案ナビゲーター
+            </h1>
+            
+            <div className="bg-indigo-50 border-l-4 border-indigo-600 p-6 text-left">
+              <p className="text-slate-700 leading-relaxed">
+                顧客の試作機の状況から、
+                <span className="font-bold text-indigo-800"> 最適なPICCOLA提案とROI計算</span>を自動生成します。
+              </p>
+              <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div className="flex items-center">
+                  <svg className="w-5 h-5 text-indigo-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                  </svg>
+                  <span className="text-slate-700">自動ROI計算</span>
+                </div>
+                <div className="flex items-center">
+                  <svg className="w-5 h-5 text-indigo-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                  </svg>
+                  <span className="text-slate-700">調査項目記録</span>
+                </div>
+                <div className="flex items-center">
+                  <svg className="w-5 h-5 text-indigo-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                  </svg>
+                  <span className="text-slate-700">提案書自動生成</span>
+                </div>
+                <div className="flex items-center">
+                  <svg className="w-5 h-5 text-indigo-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                  </svg>
+                  <span className="text-slate-700">印刷対応</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={() => navigateTo('trial_status')}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
+            >
+              診断を開始する
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 1: 試作を行っているか
+  if (currentStep === 'trial_status') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                STEP 1
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              現在、試作を行っていますか？
+            </h2>
+
+            <div className="space-y-4">
+              <button
+                onClick={() => {
+                  addAnswer('trial_status', 'yes');
+                  navigateTo('machine_type');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 transition-all duration-200 group"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center">
+                    <div className="w-10 h-10 rounded-full border-2 border-slate-300 group-hover:border-indigo-600 group-hover:bg-indigo-600 flex items-center justify-center mr-4 transition-all duration-200">
+                      <svg className="w-5 h-5 text-transparent group-hover:text-white transition-all duration-200" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                      </svg>
+                    </div>
+                    <span className="text-xl font-bold text-slate-800 group-hover:text-indigo-900">
+                      はい、試作を行っています
+                    </span>
+                  </div>
+                  <svg className="w-6 h-6 text-slate-400 group-hover:text-indigo-600 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  addAnswer('trial_status', 'no');
+                  navigateTo('no_trial_result');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-slate-400 hover:bg-slate-50 transition-all duration-200 group"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center">
+                    <div className="w-10 h-10 rounded-full border-2 border-slate-300 group-hover:border-slate-600 flex items-center justify-center mr-4 transition-all duration-200">
+                      <div className="w-3 h-3 rounded-full bg-transparent group-hover:bg-slate-600 transition-all duration-200" />
+                    </div>
+                    <span className="text-xl font-bold text-slate-800 group-hover:text-slate-900">
+                      いいえ、試作は行っていません
+                    </span>
+                  </div>
+                  <svg className="w-6 h-6 text-slate-400 group-hover:text-slate-600 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 2: 機械のタイプ
+  if (currentStep === 'machine_type') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                STEP 2
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              使用している打錠機のタイプは？
+            </h2>
+
+            <div className="space-y-4">
+              {[
+                { value: 'A', label: 'ロータリー小型機', icon: '🔄' },
+                { value: 'B', label: '中型～大型機', icon: '🏭' },
+                { value: 'C', label: 'PICCOLA', icon: '⭐' },
+                { value: 'D', label: '単発機', icon: '📦' }
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  onClick={() => {
+                    addAnswer('machine_type', option.value);
+                    if (option.value === 'A') navigateTo('manufacturer');
+                    else if (option.value === 'B') navigateTo('turret_count_b');
+                    else if (option.value === 'C') navigateTo('piccola_check');
+                    else if (option.value === 'D') navigateTo('single_result');
+                  }}
+                  className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 transition-all duration-200 group"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center">
+                      <div className="text-3xl mr-4">{option.icon}</div>
+                      <div>
+                        <div className="text-sm font-bold text-indigo-600 mb-1">タイプ {option.value}</div>
+                        <div className="text-xl font-bold text-slate-800 group-hover:text-indigo-900">
+                          {option.label}
+                        </div>
+                      </div>
+                    </div>
+                    <svg className="w-6 h-6 text-slate-400 group-hover:text-indigo-600 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 3A: メーカー選択（タイプA）
+  if (currentStep === 'manufacturer') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                STEP 3
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              ロータリー小型機のメーカーは？
+            </h2>
+
+            <div className="space-y-4">
+              {[
+                { value: 'a', label: '菊水' },
+                { value: 'b', label: '畑鉄工所' },
+                { value: 'c', label: '市橋' },
+                { value: 'd', label: 'その他' }
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  onClick={() => {
+                    addAnswer('manufacturer', option.value);
+                    if (option.value === 'c') {
+                      navigateTo('ichihashi_purchase_date');
+                    } else {
+                      navigateTo('turret_count_a');
+                    }
+                  }}
+                  className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 transition-all duration-200 group"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xl font-bold text-slate-800 group-hover:text-indigo-900">
+                      {option.label}
+                    </span>
+                    <svg className="w-6 h-6 text-slate-400 group-hover:text-indigo-600 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 4A: 立て数（菊水・畑・その他）
+  if (currentStep === 'turret_count_a') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                STEP 4
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              立て数は何本ですか？
+            </h2>
+
+            <div className="bg-blue-50 border-l-4 border-blue-600 p-4 mb-8">
+              <p className="text-sm text-slate-700">
+                10本以上の場合、PICCOLA導入による大幅な時間削減効果が見込めます
+              </p>
+            </div>
+
+            <input
+              type="number"
+              placeholder="立て数を入力（例：12）"
+              className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none mb-6"
+              onChange={(e) => addAnswer('turret_count', parseInt(e.target.value))}
+            />
+
+            <button
+              onClick={() => {
+                if (!answers.turret_count) {
+                  alert('立て数を入力してください');
+                  return;
+                }
+                if (answers.turret_count >= 10) {
+                  navigateTo('changeover_time');
+                } else {
+                  addSurveyNote(`立て数: ${answers.turret_count}本（10本未満のため時間削減提案はスキップ）`);
+                  navigateTo('purchase_reason');
+                }
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 5: 製品切り替え・清掃時間
+  if (currentStep === 'changeover_time') {
+    const turretCount = answers.turret_count || 10;
+    const reductionPercent = calculateReductionPercent(turretCount);
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                STEP 5
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              製品切り替え・清掃にどのくらい時間がかかりますか？
+            </h2>
+
+            <div className="bg-green-50 border-l-4 border-green-600 p-4 mb-8">
+              <p className="text-sm text-green-900 font-bold mb-2">✨ PICCOLA導入効果</p>
+              <p className="text-sm text-green-800">
+                立て数{turretCount}本の場合、製品切り替え・清掃時間を<span className="font-bold">{(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%削減</span>できます
+              </p>
+              <p className="text-xs text-green-700 mt-2">
+                計算式: (1 - 10/{turretCount}本) × 100 = {(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%
+              </p>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                1回あたりの所要時間（分）
+              </label>
+              <input
+                type="number"
+                placeholder="例：60"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('changeover_time', parseInt(e.target.value))}
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.changeover_time) {
+                  alert('時間を入力してください');
+                  return;
+                }
+                navigateTo('weekly_changeovers');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 6: 週の切り替え回数
+  if (currentStep === 'weekly_changeovers') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                STEP 6
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              1週間でどのくらい製品切り替えを行いますか？
+            </h2>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                週あたりの切り替え回数
+              </label>
+              <input
+                type="number"
+                placeholder="例：5"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('weekly_changeovers', parseInt(e.target.value))}
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.weekly_changeovers) {
+                  alert('回数を入力してください');
+                  return;
+                }
+                navigateTo('powder_minimum');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 7: 粉体最小量
+  if (currentStep === 'powder_minimum') {
+    const turretCount = answers.turret_count || 10;
+    const reductionPercent = calculateReductionPercent(turretCount);
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                STEP 7
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              試作で使用している粉体の最小量は？
+            </h2>
+
+            <div className="bg-purple-50 border-l-4 border-purple-600 p-4 mb-8">
+              <p className="text-sm text-purple-900 font-bold mb-2">💊 粉体削減効果</p>
+              <p className="text-sm text-purple-800">
+                立て数{turretCount}本の場合、粉体使用量も<span className="font-bold">{(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%削減</span>できます
+              </p>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                1回の試作で使用する粉体の最小量（g）
+              </label>
+              <input
+                type="number"
+                placeholder="例：500"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('powder_minimum', parseInt(e.target.value))}
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.powder_minimum) {
+                  alert('粉体最小量を入力してください');
+                  return;
+                }
+                navigateTo('powder_price');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 8: gあたりの金額
+  if (currentStep === 'powder_price') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                STEP 8
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              粉体のgあたりの金額は？
+            </h2>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                粉体1gあたりの価格（円）
+              </label>
+              <input
+                type="number"
+                placeholder="例：100"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('powder_price_per_gram', parseInt(e.target.value))}
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.powder_price_per_gram) {
+                  alert('gあたりの金額を入力してください');
+                  return;
+                }
+                navigateTo('roi_calculation');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              ROI計算を見る
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ROI計算結果
+  if (currentStep === 'roi_calculation') {
+    const { yearlyTime, reduction, reductionPercent, turretCount } = calculateYearlyReduction(answers.weekly_changeovers);
+    const powderData = calculatePowderReduction();
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-4xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-2xl p-8 md:p-12 border border-slate-200"
+          >
+            <div className="text-center mb-10">
+              <div className="inline-block bg-green-100 text-green-800 px-4 py-2 rounded-lg text-sm font-bold mb-4">
+                ROI計算結果
+              </div>
+              <h1 className="text-4xl font-bold text-slate-900 mb-2">
+                PICCOLA導入効果
+              </h1>
+              <p className="text-slate-600">
+                立て数 {turretCount}本 → 削減率 {(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%
+              </p>
+            </div>
+
+            {/* 時間削減 */}
+            <div className="mb-6">
+              <h2 className="text-2xl font-bold text-slate-900 mb-4">⏱️ 時間削減効果</h2>
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border-2 border-blue-200">
+                  <div className="text-sm font-bold text-blue-800 mb-2">現状（年間）</div>
+                  <div className="text-4xl font-bold text-blue-900 mb-1">
+                    {yearlyTime.toLocaleString()}分
+                  </div>
+                  <div className="text-sm text-blue-700">
+                    = {(yearlyTime / 60).toFixed(1)}時間
+                  </div>
+                  <div className="mt-4 text-xs text-blue-600 space-y-1">
+                    <div>• 1回: {answers.changeover_time}分</div>
+                    <div>• 週: {answers.weekly_changeovers}回</div>
+                    <div>• 年間: {answers.weekly_changeovers} × 45週 = {answers.weekly_changeovers * 45}回</div>
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border-2 border-green-400">
+                  <div className="text-sm font-bold text-green-800 mb-2">PICCOLA導入後の削減時間</div>
+                  <div className="text-4xl font-bold text-green-900 mb-1">
+                    {reduction.toLocaleString()}分
+                  </div>
+                  <div className="text-sm text-green-700 mb-3">
+                    = {(reduction / 60).toFixed(1)}時間（{(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%削減）
+                  </div>
+                  <div className="bg-green-100 rounded-lg p-3 mb-3">
+                    <div className="text-2xl font-bold text-green-900">
+                      {((reduction / 60) / 8).toFixed(1)}日分
+                    </div>
+                    <div className="text-xs text-green-700">
+                      ※ 1日 = 8時間換算
+                    </div>
+                  </div>
+                  <div className="text-xs text-green-600">
+                    <div>💰 人件費換算（時給3,000円の場合）</div>
+                    <div className="text-lg font-bold text-green-800 mt-1">
+                      年間 ¥{Math.ceil((reduction / 60) * 3000).toLocaleString()}削減
+                    </div>
+                  </div>
+                  <div className="mt-3 text-xs text-green-700 bg-green-100 rounded-lg p-2">
+                    <div className="font-bold mb-1">📐 削減率の計算式</div>
+                    <div>(1 - 10/{turretCount}本) × 100 = {(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 粉体削減 */}
+            <div className="mb-10">
+              <h2 className="text-2xl font-bold text-slate-900 mb-4">💊 粉体削減効果</h2>
+              <div className="grid md:grid-cols-2 gap-6">
+                <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-xl p-6 border-2 border-purple-200">
+                  <div className="text-sm font-bold text-purple-800 mb-2">現状（年間）</div>
+                  <div className="text-4xl font-bold text-purple-900 mb-1">
+                    {powderData.yearlyPowder.toLocaleString()}g
+                  </div>
+                  <div className="text-sm text-purple-700">
+                    = {(powderData.yearlyPowder / 1000).toFixed(1)}kg
+                  </div>
+                  <div className="mt-4 text-xs text-purple-600 space-y-1">
+                    <div>• 1回: {answers.powder_minimum}g</div>
+                    <div>• 年間: {answers.weekly_changeovers * 45}回</div>
+                    <div>• 単価: ¥{answers.powder_price_per_gram}/g</div>
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-xl p-6 border-2 border-orange-400">
+                  <div className="text-sm font-bold text-orange-800 mb-2">PICCOLA導入後の削減量</div>
+                  <div className="text-4xl font-bold text-orange-900 mb-1">
+                    {powderData.reducedPowder.toLocaleString()}g
+                  </div>
+                  <div className="text-sm text-orange-700 mb-3">
+                    = {(powderData.reducedPowder / 1000).toFixed(1)}kg（{(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%削減）
+                  </div>
+                  <div className="bg-orange-100 rounded-lg p-3">
+                    <div>💰 粉体コスト削減</div>
+                    <div className="text-3xl font-bold text-orange-900 mt-1">
+                      ¥{Math.ceil(powderData.savedCost).toLocaleString()}
+                    </div>
+                    <div className="text-xs text-orange-700 mt-1">
+                      年間削減額
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 総削減効果 */}
+            <div className="bg-gradient-to-r from-indigo-600 to-blue-700 rounded-xl p-8 text-white mb-8">
+              <h3 className="text-2xl font-bold mb-4">✨ 総削減効果</h3>
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <div className="text-sm text-blue-100 mb-1">人件費削減</div>
+                  <div className="text-3xl font-bold">
+                    ¥{Math.ceil((reduction / 60) * 3000).toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-sm text-blue-100 mb-1">粉体コスト削減</div>
+                  <div className="text-3xl font-bold">
+                    ¥{Math.ceil(powderData.savedCost).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-6 pt-6 border-t border-white/20">
+                <div className="text-sm text-blue-100 mb-2">合計年間削減額</div>
+                <div className="text-5xl font-bold text-yellow-300">
+                  ¥{Math.ceil(((reduction / 60) * 3000) + powderData.savedCost).toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            {/* 提案メッセージ */}
+            <div className="bg-slate-50 rounded-xl p-6 mb-8">
+              <h3 className="text-xl font-bold text-slate-900 mb-3">📊 提案ポイント</h3>
+              <div className="space-y-2 text-slate-700 text-sm leading-relaxed">
+                <p>• 立て数{turretCount}本の場合、<span className="font-bold text-indigo-600">{(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%の効率化</span>が見込まれます</p>
+                <p>• 年間<span className="font-bold text-green-600">{((reduction / 60) / 8).toFixed(1)}日分</span>の工数削減</p>
+                <p>• 粉体使用量を<span className="font-bold text-orange-600">{(powderData.reducedPowder / 1000).toFixed(1)}kg</span>削減</p>
+                <p>• 合計で年間<span className="font-bold text-blue-600">¥{Math.ceil(((reduction / 60) * 3000) + powderData.savedCost).toLocaleString()}</span>のコスト削減</p>
+              </div>
+            </div>
+
+            {/* 次のアクション */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              <button
+                onClick={() => navigateTo('product_trial_time')}
+                className="flex-1 bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-6 rounded-xl font-bold hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+              >
+                次へ：製品リリース数を計算
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex-1 bg-slate-200 text-slate-800 py-4 px-6 rounded-xl font-bold hover:bg-slate-300 transition-all duration-200"
+              >
+                結果を印刷
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+
+  // 機器選択
+
+  // 製品試作時間入力
+  if (currentStep === 'product_trial_time') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-purple-600 bg-purple-50 px-3 py-1 rounded-full">
+                製品リリース数計算
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              1製品をリリースするまでの試作時間は？
+            </h2>
+
+            <div className="bg-purple-50 border-l-4 border-purple-600 p-6 mb-8">
+              <h3 className="text-lg font-bold text-purple-900 mb-2">💡 削減時間で追加製品をリリース</h3>
+              <p className="text-purple-800">
+                削減できた時間を使って、年間で何製品追加リリースできるかを計算します
+              </p>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                1製品あたりの試作にかかる時間（時間）
+              </label>
+              <input
+                type="number"
+                placeholder="例：50"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('product_trial_time', parseInt(e.target.value))}
+              />
+              <p className="text-sm text-slate-600 mt-2">
+                ※ 1日 = 8時間として計算します
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.product_trial_time) {
+                  alert('試作時間を入力してください');
+                  return;
+                }
+                navigateTo('equipment_selection');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              機器選択へ進む
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の画面に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (currentStep === 'equipment_selection') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-4xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                機器選択
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              希望する機器はどれですか？
+            </h2>
+
+            <div className="space-y-4">
+              {/* PICCOLA NOVA */}
+              <button
+                onClick={() => {
+                  addAnswer('equipment', 'PICCOLA NOVA');
+                  addAnswer('equipment_price', 25000000);
+                  navigateTo('final_roi_calculation');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-purple-400 bg-purple-50 hover:border-purple-600 hover:bg-purple-100 transition-all duration-200 group"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <div className="flex items-center mb-2">
+                      <div className="bg-purple-600 text-white px-3 py-1 rounded-full text-xs font-bold mr-3">
+                        ⭐ 推奨
+                      </div>
+                      <h3 className="text-xl font-bold text-slate-900 group-hover:text-purple-900">
+                        PICCOLA NOVA
+                      </h3>
+                    </div>
+                    <p className="text-slate-600 mb-3">
+                      コンソール付きで、充填量・杵間距離等の実測値を出力
+                    </p>
+                    <div className="space-y-1 text-sm text-slate-700">
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-purple-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>実測データ出力機能</span>
+                      </div>
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-purple-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>高精度データロギング</span>
+                      </div>
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-purple-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>R&D用途に最適</span>
+                      </div>
+                    </div>
+                    <div className="mt-4 text-2xl font-bold text-purple-900">
+                      ¥25,000,000
+                    </div>
+                  </div>
+                  <svg className="w-6 h-6 text-purple-600 transition-all duration-200 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
+              </button>
+
+              {/* PICCOLA 標準機 */}
+              <button
+                onClick={() => {
+                  addAnswer('equipment', 'PICCOLA 標準機');
+                  addAnswer('equipment_price', 24000000);
+                  navigateTo('final_roi_calculation');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-blue-500 hover:bg-blue-50 transition-all duration-200 group"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <div className="flex items-center mb-2">
+                      <h3 className="text-xl font-bold text-slate-900 group-hover:text-blue-900">
+                        PICCOLA 標準機
+                      </h3>
+                    </div>
+                    <p className="text-slate-600 mb-3">
+                      コンソール付き、充填量・杵間距離は任意の数字で設定可能
+                    </p>
+                    <div className="space-y-1 text-sm text-slate-700">
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-blue-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>コンソール操作</span>
+                      </div>
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-blue-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>バランスの取れた性能</span>
+                      </div>
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-blue-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>コストパフォーマンス◎</span>
+                      </div>
+                    </div>
+                    <div className="mt-4 text-2xl font-bold text-blue-900">
+                      ¥24,000,000
+                    </div>
+                  </div>
+                  <svg className="w-6 h-6 text-slate-400 group-hover:text-blue-600 transition-all duration-200 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
+              </button>
+
+              {/* PICCOLA MANUAL */}
+              <button
+                onClick={() => {
+                  addAnswer('equipment', 'PICCOLA MANUAL');
+                  addAnswer('equipment_price', 15000000);
+                  navigateTo('final_roi_calculation');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-green-500 hover:bg-green-50 transition-all duration-200 group"
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <div className="flex items-center mb-2">
+                      <div className="bg-green-100 text-green-800 px-3 py-1 rounded-full text-xs font-bold mr-3">
+                        最安価
+                      </div>
+                      <h3 className="text-xl font-bold text-slate-900 group-hover:text-green-900">
+                        PICCOLA MANUAL
+                      </h3>
+                    </div>
+                    <p className="text-slate-600 mb-3">
+                      コンソール不要、杵間距離等は表示されず、本圧も平均値のみ
+                    </p>
+                    <div className="space-y-1 text-sm text-slate-700">
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-green-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>シンプル操作</span>
+                      </div>
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-green-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>初期投資を抑制</span>
+                      </div>
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 text-green-600 mr-2" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                        </svg>
+                        <span>早期ROI達成</span>
+                      </div>
+                    </div>
+                    <div className="mt-4 text-2xl font-bold text-green-900">
+                      ¥15,000,000
+                    </div>
+                  </div>
+                  <svg className="w-6 h-6 text-slate-400 group-hover:text-green-600 transition-all duration-200 flex-shrink-0 ml-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
+              </button>
+            </div>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の画面に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 最終ROI計算
+  if (currentStep === 'final_roi_calculation') {
+    const { yearlyTime, reduction, reductionPercent, turretCount } = calculateYearlyReduction(answers.weekly_changeovers);
+    const powderData = calculatePowderReduction();
+    const laborSavings = (reduction / 60) * 3000; // 人件費削減（切り替え時間）
+    
+    // スケールアップ削減（単発機の場合）
+    let scaleupSavings = 0;
+    if (answers.scaleup_time && answers.scaleup_frequency) {
+      const scaleupReduction = answers.scaleup_time * answers.scaleup_frequency * 0.3;
+      scaleupSavings = scaleupReduction * 3000;
+    }
+    
+    // 市橋トラブル：新製品利益
+    let ichiHashiProductProfit = 0;
+    if (answers.ichihashi_product_profit && answers.ichihashi_weekly_downtime && answers.ichihashi_product_time) {
+      const yearlyDowntime = answers.ichihashi_weekly_downtime * 45;
+      const additionalProducts = Math.floor(yearlyDowntime / answers.ichihashi_product_time);
+      ichiHashiProductProfit = additionalProducts * answers.ichihashi_product_profit;
+    }
+    
+    // NaN対策：すべての値が数値であることを確認
+    const safeLaborSavings = isNaN(laborSavings) ? 0 : laborSavings;
+    const safePowderCost = isNaN(powderData.savedCost) ? 0 : (powderData.savedCost || 0);
+    const safeScaleupSavings = isNaN(scaleupSavings) ? 0 : scaleupSavings;
+    const safeIchiHashiProfit = isNaN(ichiHashiProductProfit) ? 0 : ichiHashiProductProfit;
+    
+    const totalYearlySavings = safeLaborSavings + safePowderCost + safeScaleupSavings + safeIchiHashiProfit; // 年間総削減額
+    const equipmentPrice = answers.equipment_price || 0;
+    const paybackYears = equipmentPrice / totalYearlySavings; // 回収期間（年）
+    const paybackMonths = paybackYears * 12; // 回収期間（月）
+    const fiveYearSavings = totalYearlySavings * 5; // 5年間累積削減額
+    const netReturn = fiveYearSavings - equipmentPrice; // 5年間ネットリターン
+    const roi = (netReturn / equipmentPrice) * 100; // ROI（%）
+    
+    // 年間追加製品数の計算
+    const yearlyReductionHours = (reduction / 60) + (scaleupSavings > 0 ? (answers.scaleup_time * answers.scaleup_frequency * 0.3) : 0);
+    const productTrialTime = answers.product_trial_time || 0;
+    const additionalProducts = productTrialTime > 0 ? yearlyReductionHours / productTrialTime : 0;
+    const isLongPayback = paybackYears >= 3; // ROI3年以上の場合
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-5xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-2xl p-8 md:p-12 border border-slate-200"
+          >
+            <div className="text-center mb-10">
+              <div className="inline-block bg-gradient-to-r from-purple-600 to-blue-600 text-white px-6 py-2 rounded-lg text-sm font-bold mb-4">
+                投資対効果分析
+              </div>
+              <h1 className="text-4xl font-bold text-slate-900 mb-2">
+                {answers.equipment} ROI計算
+              </h1>
+              <p className="text-slate-600">
+                投資回収期間と5年間の収益性分析
+              </p>
+            </div>
+
+            {/* 投資概要 */}
+            <div className="grid md:grid-cols-3 gap-6 mb-10">
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border-2 border-blue-200">
+                <div className="text-sm font-bold text-blue-800 mb-2">機器価格</div>
+                <div className="text-3xl font-bold text-blue-900">
+                  ¥{equipmentPrice.toLocaleString()}
+                </div>
+                <div className="text-xs text-blue-700 mt-2">{answers.equipment}</div>
+              </div>
+
+              <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border-2 border-green-300">
+                <div className="text-sm font-bold text-green-800 mb-2">年間削減額</div>
+                <div className="text-3xl font-bold text-green-900">
+                  ¥{Math.ceil(totalYearlySavings).toLocaleString()}
+                </div>
+                <div className="text-xs text-green-700 mt-2">人件費 + 粉体コスト</div>
+              </div>
+
+              <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-xl p-6 border-2 border-orange-300">
+                <div className="text-sm font-bold text-orange-800 mb-2">投資回収期間</div>
+                <div className="text-3xl font-bold text-orange-900">
+                  {paybackYears.toFixed(1)}年
+                </div>
+                <div className="text-xs text-orange-700 mt-2">
+                  ≈ {Math.ceil(paybackMonths)}ヶ月
+                </div>
+              </div>
+            </div>
+
+            {/* 5年間収益分析 */}
+            <div className="bg-gradient-to-r from-purple-600 to-blue-700 rounded-xl p-8 text-white mb-10">
+              <h2 className="text-2xl font-bold mb-6">📈 5年間収益分析</h2>
+              <div className="grid md:grid-cols-2 gap-8">
+                <div>
+                  <div className="text-sm text-purple-100 mb-2">5年間累積削減額</div>
+                  <div className="text-4xl font-bold mb-1">
+                    ¥{Math.ceil(fiveYearSavings).toLocaleString()}
+                  </div>
+                  <div className="text-xs text-purple-200">
+                    = ¥{Math.ceil(totalYearlySavings).toLocaleString()} × 5年
+                  </div>
+                </div>
+                <div>
+                  <div className="text-sm text-purple-100 mb-2">5年間ネットリターン</div>
+                  <div className="text-4xl font-bold text-yellow-300 mb-1">
+                    ¥{Math.ceil(netReturn).toLocaleString()}
+                  </div>
+                  <div className="text-xs text-purple-200">
+                    = 削減額 - 機器価格
+                  </div>
+                </div>
+              </div>
+              <div className="mt-6 pt-6 border-t border-white/20">
+                <div className="text-sm text-purple-100 mb-2">投資収益率（ROI）</div>
+                <div className="text-5xl font-bold text-yellow-300">
+                  {roi.toFixed(0)}%
+                </div>
+                <div className="text-xs text-purple-200 mt-1">
+                  5年間での投資に対するリターン
+                </div>
+              </div>
+            </div>
+
+            {/* 年間追加製品数 */}
+            {productTrialTime > 0 && (
+              <div className={`rounded-xl p-8 mb-10 ${isLongPayback ? 'bg-gradient-to-r from-red-600 to-orange-600' : 'bg-gradient-to-r from-green-600 to-emerald-600'} text-white`}>
+                <h2 className="text-2xl font-bold mb-6">
+                  {isLongPayback ? '⚠️ 投資回収に時間がかかりますが...' : '🚀 製品開発の加速'}
+                </h2>
+                {isLongPayback && (
+                  <div className="bg-white/20 rounded-lg p-4 mb-6">
+                    <p className="text-sm text-white/90">
+                      投資回収期間が{paybackYears.toFixed(1)}年と長期になりますが、<span className="font-bold">削減時間を活用した製品開発の加速</span>という重要な価値があります。
+                    </p>
+                  </div>
+                )}
+                <div className="grid md:grid-cols-2 gap-8">
+                  <div>
+                    <div className={`text-sm mb-2 ${isLongPayback ? 'text-red-100' : 'text-green-100'}`}>年間削減時間</div>
+                    <div className="text-4xl font-bold mb-1">
+                      {yearlyReductionHours.toFixed(2)}時間
+                    </div>
+                    <div className={`text-xs mt-1 ${isLongPayback ? 'text-red-200' : 'text-green-200'}`}>
+                      = {(yearlyReductionHours / 8).toFixed(2)}日分
+                    </div>
+                  </div>
+                  <div>
+                    <div className={`text-sm mb-2 ${isLongPayback ? 'text-red-100' : 'text-green-100'}`}>年間追加製品リリース数</div>
+                    <div className={`text-5xl font-bold mb-1 ${isLongPayback ? 'text-yellow-300' : 'text-yellow-300'}`}>
+                      +{Math.floor(additionalProducts)}製品
+                    </div>
+                    <div className={`text-xs mt-1 ${isLongPayback ? 'text-red-200' : 'text-green-200'}`}>
+                      削減時間 ÷ {productTrialTime}時間/製品
+                    </div>
+                  </div>
+                </div>
+                {isLongPayback && (
+                  <div className="mt-6 pt-6 border-t border-white/20">
+                    <p className="text-sm text-white/90 leading-relaxed">
+                      💡 <span className="font-bold">年間{Math.floor(additionalProducts)}製品を追加リリース</span>できることで、市場投入スピードが向上し、競合優位性を確保できます。金銭的ROIだけでなく、<span className="font-bold">時間という最も貴重な資源</span>を獲得できる投資です。
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 削減内訳 */}
+            <div className="grid md:grid-cols-2 gap-6 mb-10">
+              <div className="bg-slate-50 rounded-xl p-6">
+                <h3 className="text-lg font-bold text-slate-900 mb-4">年間削減内訳</h3>
+                <div className="space-y-3">
+                  {powderData.savedCost > 0 && (
+                    <div className="flex justify-between items-center pb-3 border-b border-slate-200">
+                      <span className="text-slate-700">粉体コスト削減</span>
+                      <span className="font-bold text-slate-900">¥{Math.ceil(powderData.savedCost).toLocaleString()}</span>
+                    </div>
+                  )}
+                  {scaleupSavings > 0 && (
+                    <div className="flex justify-between items-center pb-3 border-b border-slate-200">
+                      <span className="text-slate-700">スケールアップ削減</span>
+                      <span className="font-bold text-slate-900">¥{Math.ceil(scaleupSavings).toLocaleString()}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-900 font-bold">合計</span>
+                    <span className="text-xl font-bold text-indigo-600">¥{Math.ceil(totalYearlySavings).toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 rounded-xl p-6">
+                <h3 className="text-lg font-bold text-slate-900 mb-4">効率化指標</h3>
+                <div className="space-y-3 text-sm">
+                  {answers.turret_count && (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-slate-700">立て数:</span>
+                        <span className="font-bold text-slate-900">{turretCount}本</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-700">削減率:</span>
+                        <span className="font-bold text-slate-900">{(Math.ceil(reductionPercent * 100) / 100).toFixed(2)}%</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-700">年間削減時間:</span>
+                        <span className="font-bold text-slate-900">{(reduction / 60).toFixed(1)}時間</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-700">年間削減日数:</span>
+                        <span className="font-bold text-slate-900">{((reduction / 60) / 8).toFixed(1)}日分</span>
+                      </div>
+                    </>
+                  )}
+                  {powderData.reducedPowder > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-700">粉体削減量:</span>
+                      <span className="font-bold text-slate-900">{(powderData.reducedPowder / 1000).toFixed(1)}kg</span>
+                    </div>
+                  )}
+                  {answers.scaleup_time && answers.scaleup_frequency && (
+                    <>
+                      <div className="flex justify-between">
+                        <span className="text-slate-700">スケールアップ削減:</span>
+                        <span className="font-bold text-slate-900">{(answers.scaleup_time * answers.scaleup_frequency * 0.3).toFixed(1)}時間/年</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-700">スケールアップ削減率:</span>
+                        <span className="font-bold text-slate-900">30%</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* 提案サマリー */}
+            <div className="bg-indigo-50 border-l-4 border-indigo-600 p-6 mb-8">
+              <h3 className="text-lg font-bold text-indigo-900 mb-3">💡 提案サマリー</h3>
+              <div className="space-y-2 text-sm text-indigo-800">
+                <p>• <span className="font-bold">{answers.equipment}</span>を導入することで、年間<span className="font-bold">¥{Math.ceil(totalYearlySavings).toLocaleString()}</span>のコスト削減が見込まれます</p>
+                <p>• 投資回収期間は約<span className="font-bold">{paybackYears.toFixed(1)}年（{Math.ceil(paybackMonths)}ヶ月）</span>です</p>
+                <p>• 5年間で<span className="font-bold">¥{Math.ceil(netReturn).toLocaleString()}</span>のネットリターンが期待できます</p>
+                <p>• ROI（投資収益率）は<span className="font-bold">{roi.toFixed(0)}%</span>と非常に高い水準です</p>
+              </div>
+            </div>
+
+            {/* 次のアクション */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              <button
+                onClick={() => navigateTo('purchase_reason')}
+                className="flex-1 bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-6 rounded-xl font-bold hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+              >
+                調査項目へ進む
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex-1 bg-slate-200 text-slate-800 py-4 px-6 rounded-xl font-bold hover:bg-slate-300 transition-all duration-200"
+              >
+                結果を印刷
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 購入理由調査
+  if (currentStep === 'purchase_reason') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-amber-600 bg-amber-50 px-3 py-1 rounded-full">
+                調査項目
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              現在使用している機器を選択された理由は何ですか。
+            </h2>
+
+            <div className="bg-amber-50 border-l-4 border-amber-600 p-4 mb-8">
+              <p className="text-sm text-amber-900">
+                📋 市場調査のため、機器選択の決め手を教えてください
+              </p>
+            </div>
+
+            <textarea
+              placeholder="選択理由をメモしてください（例：価格、納期、実績、サポート体制、機能など）"
+              rows={6}
+              className="w-full p-4 border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none mb-6"
+              onChange={(e) => addAnswer('purchase_reason', e.target.value)}
+            />
+
+            <button
+              onClick={() => {
+                if (answers.purchase_reason) {
+                  addSurveyNote(`機器選択理由: ${answers.purchase_reason}`);
+                }
+                navigateTo('final_result');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              診断を完了する
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 市橋：購入時期確認
+  if (currentStep === 'ichihashi_purchase_date') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                市橋製打錠機
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              いつ購入されましたか？
+            </h2>
+
+            <div className="space-y-4">
+              <button
+                onClick={() => {
+                  addAnswer('purchase_date', '5年以上前');
+                  navigateTo('ichihashi_issues');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 transition-all duration-200 group"
+              >
+                <span className="text-xl font-bold text-slate-800 group-hover:text-indigo-900">
+                  5年以上前
+                </span>
+              </button>
+
+              <button
+                onClick={() => {
+                  addAnswer('purchase_date', '5年以内');
+                  navigateTo('purchase_reason');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-slate-400 hover:bg-slate-50 transition-all duration-200 group"
+              >
+                <span className="text-xl font-bold text-slate-800 group-hover:text-slate-900">
+                  5年以内
+                </span>
+              </button>
+            </div>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 市橋：不良確認
+  // 市橋：トラブル有無確認
+  if (currentStep === 'ichihashi_issues') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              トラブルはありますか？
+            </h2>
+
+            <div className="bg-blue-50 border-l-4 border-blue-600 p-6 mb-8">
+              <p className="text-sm text-blue-900 font-bold mb-2">✨ PICCOLAの実績</p>
+              <div className="text-sm text-blue-800 space-y-1">
+                <p>• 30年以上、世界中で販売</p>
+                <p>• 小型機では<span className="font-bold">世界実績No.1</span></p>
+                <p>• 国内でも豊富な導入実績</p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <button
+                onClick={() => {
+                  addAnswer('ichihashi_trouble', 'yes');
+                  navigateTo('ichihashi_downtime');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-red-500 hover:bg-red-50 transition-all duration-200 group"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xl font-bold text-slate-800 group-hover:text-red-900">
+                    はい、トラブルがあります
+                  </span>
+                  <svg className="w-6 h-6 text-slate-400 group-hover:text-red-600 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
+              </button>
+
+              <button
+                onClick={() => {
+                  addAnswer('ichihashi_trouble', 'no');
+                  navigateTo('ichihashi_no_trouble');
+                }}
+                className="w-full text-left p-6 rounded-xl border-2 border-slate-200 hover:border-green-500 hover:bg-green-50 transition-all duration-200 group"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xl font-bold text-slate-800 group-hover:text-green-900">
+                    いいえ、トラブルはありません
+                  </span>
+                  <svg className="w-6 h-6 text-slate-400 group-hover:text-green-600 transition-all duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 市橋トラブル：週あたり停止時間
+  if (currentStep === 'ichihashi_downtime') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-red-600 bg-red-50 px-3 py-1 rounded-full">
+                トラブル分析
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              1週間あたりどのくらい停止していますか？
+            </h2>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                週あたりの停止時間（時間）
+              </label>
+              <input
+                type="number"
+                placeholder="例：10"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('ichihashi_weekly_downtime', parseInt(e.target.value))}
+              />
+              <p className="text-sm text-slate-600 mt-2">
+                ※ トラブルによる停止時間を入力してください
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.ichihashi_weekly_downtime) {
+                  alert('停止時間を入力してください');
+                  return;
+                }
+                navigateTo('ichihashi_product_time');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 市橋トラブル：1製品リリース時間
+  if (currentStep === 'ichihashi_product_time') {
+    const yearlyDowntime = (answers.ichihashi_weekly_downtime || 0) * 45;
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              1製品のリリースにかかる時間は？
+            </h2>
+
+            <div className="bg-orange-50 border-l-4 border-orange-600 p-6 mb-8">
+              <h3 className="text-lg font-bold text-orange-900 mb-2">📊 年間停止時間</h3>
+              <p className="text-orange-800">
+                週{answers.ichihashi_weekly_downtime}時間 × 45週 = <span className="font-bold text-2xl">{yearlyDowntime}時間/年</span>
+              </p>
+              <p className="text-sm text-orange-700 mt-2">
+                トラブルが解決すれば、この時間を製品開発に使えます
+              </p>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                1製品あたりの試作時間（時間）
+              </label>
+              <input
+                type="number"
+                placeholder="例：50"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('ichihashi_product_time', parseInt(e.target.value))}
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.ichihashi_product_time) {
+                  alert('製品リリース時間を入力してください');
+                  return;
+                }
+                navigateTo('ichihashi_product_profit');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+
+  // 市橋トラブル：パーツ代
+
+  // 市橋トラブル：1製品あたりの初年度利益
+  if (currentStep === 'ichihashi_product_profit') {
+    const yearlyDowntime = (answers.ichihashi_weekly_downtime || 0) * 45;
+    const productTime = answers.ichihashi_product_time || 1;
+    const additionalProducts = Math.floor(yearlyDowntime / productTime);
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              1製品あたりの初年度利益は？
+            </h2>
+
+            <div className="bg-green-50 border-l-4 border-green-600 p-6 mb-8">
+              <h3 className="text-lg font-bold text-green-900 mb-2">💰 新製品リリースによる利益</h3>
+              <p className="text-green-800 mb-4">
+                トラブルが解決すれば、年間<span className="font-bold text-2xl">{additionalProducts}製品</span>を追加リリースできます
+              </p>
+              <p className="text-sm text-green-700">
+                年間停止時間 {yearlyDowntime}時間 ÷ 試作時間 {productTime}時間/製品 = {additionalProducts}製品
+              </p>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                1製品あたりの初年度利益（円）
+              </label>
+              <input
+                type="number"
+                type="text"
+                placeholder="7,000,000"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('ichihashi_product_profit', parseInt(e.target.value) || 7000000)}
+              />
+              <p className="text-sm text-slate-600 mt-2">
+                ※ デフォルト：700万円
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.ichihashi_product_profit) {
+                  addAnswer('ichihashi_product_profit', 7000000);
+                }
+                navigateTo('ichihashi_parts_cost');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (currentStep === 'ichihashi_parts_cost') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              年間のパーツ代は？
+            </h2>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                年間パーツ代（円）
+              </label>
+              <input
+                type="text"
+                placeholder="300,000"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('ichihashi_parts_cost', parseInt(e.target.value))}
+              />
+              <p className="text-sm text-slate-600 mt-2">
+                ※ トラブル対応による年間パーツ代を入力してください
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.ichihashi_parts_cost) {
+                  alert('パーツ代を入力してください');
+                  return;
+                }
+                navigateTo('ichihashi_trouble_roi');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              トラブル総コストを見る
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 市橋トラブル：総コスト表示
+  if (currentStep === 'ichihashi_trouble_roi') {
+    const yearlyDowntime = (answers.ichihashi_weekly_downtime || 0) * 45;
+    const productTime = answers.ichihashi_product_time || 1;
+    const additionalProducts = Math.floor(yearlyDowntime / productTime);
+    const productProfit = answers.ichihashi_product_profit || 7000000;
+    const yearlyProductProfit = additionalProducts * productProfit; // 新製品利益
+    const partsCost = answers.ichihashi_parts_cost || 0;
+    const totalTroubleCost = partsCost; // パーツ代のみ
+    const totalYearlyBenefit = yearlyProductProfit + partsCost; // 年間総メリット
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-4xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-2xl p-8 md:p-12 border border-slate-200"
+          >
+            <div className="text-center mb-10">
+              <div className="inline-block bg-gradient-to-r from-red-600 to-orange-600 text-white px-6 py-2 rounded-lg text-sm font-bold mb-4">
+                トラブル影響分析
+              </div>
+              <h1 className="text-4xl font-bold text-slate-900 mb-2">
+                現状のトラブルコスト
+              </h1>
+            </div>
+
+            {/* 機会損失 */}
+            <div className="bg-gradient-to-r from-red-600 to-orange-600 rounded-xl p-8 text-white mb-10">
+              <h2 className="text-2xl font-bold mb-6">⚠️ 機会損失</h2>
+              <div className="grid md:grid-cols-2 gap-8">
+                <div>
+                  <div className="text-sm text-red-100 mb-2">年間停止時間</div>
+                  <div className="text-4xl font-bold mb-1">
+                    {yearlyDowntime}時間
+                  </div>
+                  <div className="text-xs text-red-200">
+                    = {answers.ichihashi_weekly_downtime}時間/週 × 45週
+                  </div>
+                </div>
+                <div>
+                  <div className="text-sm text-red-100 mb-2">失われた製品開発機会</div>
+                  <div className="text-5xl font-bold text-yellow-300 mb-1">
+                    -{additionalProducts}製品
+                  </div>
+                  <div className="text-xs text-red-200">
+                    本来リリースできたはずの製品数
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 金銭コスト */}
+            <div className="bg-slate-50 rounded-xl p-8 mb-10">
+              <h2 className="text-2xl font-bold text-slate-900 mb-6">💰 年間パーツコスト</h2>
+              <div className="text-center">
+                <div className="text-5xl font-bold text-red-600 mb-2">
+                  ¥{Math.ceil(totalTroubleCost).toLocaleString()}
+                </div>
+                <div className="text-sm text-slate-600">
+                  年間パーツ代
+                </div>
+              </div>
+            </div>
+
+            {/* 新製品利益 */}
+            <div className="bg-gradient-to-r from-green-600 to-emerald-600 rounded-xl p-8 text-white mb-10">
+              <h2 className="text-2xl font-bold mb-6">🚀 新製品リリースによる利益</h2>
+              <div className="grid md:grid-cols-2 gap-8">
+                <div>
+                  <div className="text-sm text-green-100 mb-2">年間追加リリース可能数</div>
+                  <div className="text-5xl font-bold text-yellow-300 mb-1">
+                    +{additionalProducts}製品
+                  </div>
+                  <div className="text-xs text-green-200">
+                    {yearlyDowntime}時間 ÷ {productTime}時間/製品
+                  </div>
+                </div>
+                <div>
+                  <div className="text-sm text-green-100 mb-2">年間新製品利益</div>
+                  <div className="text-5xl font-bold text-yellow-300 mb-1">
+                    ¥{Math.ceil(yearlyProductProfit).toLocaleString()}
+                  </div>
+                  <div className="text-xs text-green-200">
+                    {additionalProducts}製品 × ¥{Math.ceil(productProfit).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 年間総メリット */}
+            <div className="bg-indigo-50 border-2 border-indigo-600 rounded-xl p-8 mb-10">
+              <h2 className="text-2xl font-bold text-indigo-900 mb-6 text-center">💎 年間総メリット</h2>
+              <div className="text-center">
+                <div className="text-6xl font-bold text-indigo-600 mb-4">
+                  ¥{Math.ceil(totalYearlyBenefit).toLocaleString()}
+                </div>
+                <div className="text-sm text-indigo-700 space-y-1">
+                  <p>新製品利益 ¥{Math.ceil(yearlyProductProfit).toLocaleString()}</p>
+                  <p>+ パーツ代削減 ¥{Math.ceil(partsCost).toLocaleString()}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* PICCOLA提案 */}
+            <div className="bg-gradient-to-r from-indigo-600 to-blue-700 rounded-xl p-8 text-white mb-8">
+              <h2 className="text-2xl font-bold mb-4">✨ PICCOLA導入による解決</h2>
+              <div className="space-y-3 text-white/90">
+                <p className="leading-relaxed">
+                  PICCOLAは<span className="font-bold text-yellow-300">30年以上、世界中で販売</span>されており、小型機では<span className="font-bold text-yellow-300">世界実績No.1</span>です。
+                </p>
+                <p className="leading-relaxed">
+                  トラブルを解決することで、<span className="font-bold text-yellow-300">年間{additionalProducts}製品</span>を追加リリースでき、<span className="font-bold text-yellow-300">¥{Math.ceil(totalYearlyBenefit).toLocaleString()}</span>の年間メリットが見込まれます。
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => navigateTo('equipment_selection')}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              PICCOLA機器を選択してROI計算
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 市橋トラブル無し：別製品提案
+  if (currentStep === 'ichihashi_no_trouble') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              別の製品提案
+            </h2>
+
+            <div className="bg-green-50 border-l-4 border-green-600 p-6 mb-8">
+              <p className="text-green-900 font-bold mb-2">✅ 現在の機器は問題なく稼働中</p>
+              <p className="text-sm text-green-800">
+                市橋製の機器に問題がない場合、他の製造プロセスの最適化をご提案します
+              </p>
+            </div>
+
+            <div className="space-y-4 mb-8">
+              <div className="bg-blue-50 rounded-xl p-6">
+                <h3 className="text-lg font-bold text-blue-900 mb-2">🔧 GERTEIS 乾式造粒機</h3>
+                <p className="text-sm text-blue-800">
+                  粉体プロセスの効率化により、製造コストを削減
+                </p>
+              </div>
+
+              <div className="bg-purple-50 rounded-xl p-6">
+                <h3 className="text-lg font-bold text-purple-900 mb-2">📦 NOTTER 杵臼</h3>
+                <p className="text-sm text-purple-800">
+                  杵臼の交換により、製品品質と生産性を向上
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => navigateTo('final_result')}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              診断を完了する
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // タイプB: 立て数確認
+  if (currentStep === 'turret_count_b') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              中型～大型機の立て数は？
+            </h2>
+
+            <input
+              type="number"
+              placeholder="立て数を入力"
+              className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none mb-6"
+              onChange={(e) => addAnswer('turret_count', parseInt(e.target.value))}
+            />
+
+            <button
+              onClick={() => {
+                if (!answers.turret_count) {
+                  alert('立て数を入力してください');
+                  return;
+                }
+                if (answers.turret_count >= 10) {
+                  navigateTo('changeover_time');
+                } else {
+                  navigateTo('purchase_reason');
+                }
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // PICCOLA保有者向けチェック
+  if (currentStep === 'piccola_check') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              PICCOLAに関する確認事項
+            </h2>
+
+            <div className="space-y-6">
+              <div>
+                <h3 className="text-lg font-bold text-slate-800 mb-3">
+                  購入は10年以上前ですか？
+                </h3>
+                <div className="space-y-3">
+                  <button
+                    onClick={() => {
+                      addAnswer('piccola_old', true);
+                      navigateTo('piccola_old_result');
+                    }}
+                    className="w-full text-left p-4 rounded-xl border-2 border-slate-200 hover:border-red-500 hover:bg-red-50 transition-all"
+                  >
+                    はい（10年以上前）
+                  </button>
+                  <button
+                    onClick={() => {
+                      addAnswer('piccola_old', false);
+                      navigateTo('piccola_trouble');
+                    }}
+                    className="w-full text-left p-4 rounded-xl border-2 border-slate-200 hover:border-green-500 hover:bg-green-50 transition-all"
+                  >
+                    いいえ（10年以内）
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // PICCOLA古い場合
+  if (currentStep === 'piccola_old_result') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="bg-red-50 border-l-4 border-red-600 p-6 mb-8">
+              <h3 className="text-xl font-bold text-red-900 mb-3">⚠️ 重要なお知らせ</h3>
+              <div className="text-red-800 space-y-2">
+                <p>10年以上前のPICCOLAは以下の問題があります：</p>
+                <ul className="list-disc list-inside space-y-1 ml-4">
+                  <li>ソフトウェアのサポートが終了</li>
+                  <li>故障時の修理が不可能</li>
+                  <li>ソフトウェアのアップグレードが必要</li>
+                </ul>
+              </div>
+            </div>
+
+            <button
+              onClick={() => navigateTo('final_result')}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              診断を完了する
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // PICCOLAトラブル確認
+  if (currentStep === 'piccola_trouble') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              トラブルはありませんか？
+            </h2>
+
+            <textarea
+              placeholder="トラブルがあれば詳細を記入してください"
+              rows={6}
+              className="w-full p-4 border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none mb-6"
+              onChange={(e) => addAnswer('trouble_details', e.target.value)}
+            />
+
+            <div className="bg-blue-50 border-l-4 border-blue-600 p-4 mb-6">
+              <p className="text-sm text-blue-900">
+                📞 トラブル内容を確認し、修理可能か社内で確認いたします
+              </p>
+            </div>
+
+            <button
+              onClick={() => {
+                if (answers.trouble_details) {
+                  addSurveyNote(`PICCOLAトラブル: ${answers.trouble_details}`);
+                }
+                navigateTo('final_result');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              診断を完了する
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 単発機：スケールアップ時間確認
+  if (currentStep === 'single_result') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <div className="mb-8">
+              <span className="text-sm font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+                スケールアップ効率化
+              </span>
+            </div>
+
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              スケールアップの時、どのくらい時間がかかっていますか？
+            </h2>
+
+            <div className="bg-blue-50 border-l-4 border-blue-600 p-6 mb-8">
+              <h3 className="text-lg font-bold text-blue-900 mb-2">💡 ロータリー式の優位性</h3>
+              <p className="text-blue-800">
+                ロータリー式であれば、スケールアップ時間を<span className="font-bold">約30%削減</span>できます
+              </p>
+            </div>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                1回のスケールアップにかかる時間（時間）
+              </label>
+              <input
+                type="number"
+                placeholder="例：40"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('scaleup_time', parseInt(e.target.value))}
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.scaleup_time) {
+                  alert('スケールアップ時間を入力してください');
+                  return;
+                }
+                navigateTo('scaleup_frequency');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              次へ
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 単発機：年間スケールアップ回数
+  if (currentStep === 'scaleup_frequency') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              年間のスケールアップ回数は？
+            </h2>
+
+            <div className="mb-6">
+              <label className="block text-sm font-bold text-slate-700 mb-2">
+                年間スケールアップ回数
+              </label>
+              <input
+                type="number"
+                placeholder="例：10"
+                className="w-full p-4 text-xl border-2 border-slate-300 rounded-xl focus:border-indigo-600 focus:outline-none"
+                onChange={(e) => addAnswer('scaleup_frequency', parseInt(e.target.value))}
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                if (!answers.scaleup_frequency) {
+                  alert('年間スケールアップ回数を入力してください');
+                  return;
+                }
+                navigateTo('scaleup_roi_calculation');
+              }}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              削減効果を見る
+            </button>
+
+            <button
+              onClick={goBack}
+              className="mt-6 text-slate-600 hover:text-slate-900 font-medium flex items-center transition-colors"
+            >
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              前の質問に戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 単発機：スケールアップROI計算
+  if (currentStep === 'scaleup_roi_calculation') {
+    const scaleupTime = answers.scaleup_time || 0;
+    const scaleupFrequency = answers.scaleup_frequency || 0;
+    const yearlyScaleupTime = scaleupTime * scaleupFrequency; // 年間スケールアップ時間
+    const reduction = yearlyScaleupTime * 0.3; // 30%削減
+    const laborSavings = reduction * 3000; // 人件費削減（時給¥3,000）
+    const reductionDays = reduction / 8; // 削減日数
+    
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-4xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-2xl p-8 md:p-12 border border-slate-200"
+          >
+            <div className="text-center mb-10">
+              <div className="inline-block bg-green-100 text-green-800 px-4 py-2 rounded-lg text-sm font-bold mb-4">
+                スケールアップ削減効果
+              </div>
+              <h1 className="text-4xl font-bold text-slate-900 mb-2">
+                ロータリー式PICCOLA導入効果
+              </h1>
+              <p className="text-slate-600">
+                単発機からの切り替えによる時間削減
+              </p>
+            </div>
+
+            {/* 削減効果 */}
+            <div className="grid md:grid-cols-2 gap-6 mb-10">
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border-2 border-blue-200">
+                <div className="text-sm font-bold text-blue-800 mb-2">現状（年間）</div>
+                <div className="text-4xl font-bold text-blue-900 mb-1">
+                  {yearlyScaleupTime.toLocaleString()}時間
+                </div>
+                <div className="text-sm text-blue-700">
+                  = {scaleupTime}時間/回 × {scaleupFrequency}回/年
+                </div>
+                <div className="mt-4 text-xs text-blue-600">
+                  スケールアップに費やす総時間
+                </div>
+              </div>
+
+              <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl p-6 border-2 border-green-400">
+                <div className="text-sm font-bold text-green-800 mb-2">ロータリー式導入後の削減</div>
+                <div className="text-4xl font-bold text-green-900 mb-1">
+                  {reduction.toFixed(2)}時間
+                </div>
+                <div className="text-sm text-green-700 mb-3">
+                  = 30%削減
+                </div>
+                <div className="bg-green-100 rounded-lg p-3 mb-3">
+                  <div className="text-2xl font-bold text-green-900">
+                    {reductionDays.toFixed(2)}日分
+                  </div>
+                  <div className="text-xs text-green-700">
+                    ※ 1日 = 8時間換算
+                  </div>
+                </div>
+                <div className="text-xs text-green-600">
+                  <div>💰 人件費換算（時給3,000円の場合）</div>
+                  <div className="text-lg font-bold text-green-800 mt-1">
+                    年間 ¥{Math.ceil(laborSavings).toLocaleString()}削減
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 提案メッセージ */}
+            <div className="bg-gradient-to-r from-indigo-600 to-blue-700 rounded-xl p-8 text-white mb-8">
+              <h3 className="text-2xl font-bold mb-4">✨ ロータリー式の優位性</h3>
+              <div className="space-y-3 text-white/90">
+                <p className="leading-relaxed">
+                  単発機からロータリー式PICCOLAに切り替えることで、スケールアップ時間を<span className="font-bold text-yellow-300">年間{reduction.toFixed(2)}時間（約{reductionDays.toFixed(2)}日分）</span>削減できます。
+                </p>
+                <p className="leading-relaxed">
+                  これは<span className="font-bold text-yellow-300">人件費で年間¥{Math.ceil(laborSavings).toLocaleString()}</span>のコスト削減に相当します。
+                </p>
+                <p className="leading-relaxed">
+                  さらに、ロータリー式小型打錠機ではPICCOLAが<span className="font-bold text-yellow-300">世界実績No.1</span>の信頼性を誇ります。
+                </p>
+              </div>
+            </div>
+
+            {/* 次のアクション */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              <button
+                onClick={() => navigateTo('equipment_selection')}
+                className="flex-1 bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-6 rounded-xl font-bold hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+              >
+                機器を選択してROI計算
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex-1 bg-slate-200 text-slate-800 py-4 px-6 rounded-xl font-bold hover:bg-slate-300 transition-all duration-200"
+              >
+                結果を印刷
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 試作なしの場合
+  if (currentStep === 'no_trial_result') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-3xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-slate-200"
+          >
+            <h2 className="text-3xl font-bold text-slate-900 mb-8">
+              試作機の導入検討はありますか？
+            </h2>
+
+            <div className="bg-blue-50 border-l-4 border-blue-600 p-6 mb-8">
+              <p className="text-blue-900">
+                PICCOLAは世界No.1の実績を持つ小型ロータリー打錠機です。試作段階から製造へのスムーズな移行をサポートします。
+              </p>
+            </div>
+
+            <button
+              onClick={handleRestart}
+              className="w-full bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-8 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+            >
+              診断をやり直す
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 最終結果画面
+  if (currentStep === 'final_result') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-blue-50 to-slate-100 p-4 md:p-8">
+        <div className="max-w-4xl mx-auto">
+          <div
+            className="bg-white rounded-2xl shadow-2xl p-8 md:p-12 border border-slate-200"
+          >
+            <div className="text-center mb-10">
+              <div className="inline-block bg-green-100 text-green-800 px-4 py-2 rounded-lg text-sm font-bold mb-4">
+                診断完了
+              </div>
+              <h1 className="text-4xl font-bold text-slate-900 mb-2">
+                診断結果サマリー
+              </h1>
+            </div>
+
+            {/* 回答サマリー */}
+            <div className="bg-slate-50 rounded-xl p-6 mb-8">
+              <h3 className="text-xl font-bold text-slate-900 mb-4">📊 入力情報</h3>
+              <div className="grid md:grid-cols-2 gap-4 text-sm">
+                {answers.machine_type && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">機械タイプ:</span>
+                    <span className="font-bold text-slate-900">
+                      {answers.machine_type === 'A' && 'ロータリー小型機'}
+                      {answers.machine_type === 'B' && '中型～大型機'}
+                      {answers.machine_type === 'C' && 'PICCOLA'}
+                      {answers.machine_type === 'D' && '単発機'}
+                    </span>
+                  </div>
+                )}
+                {answers.manufacturer && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">メーカー:</span>
+                    <span className="font-bold text-slate-900">
+                      {answers.manufacturer === 'a' && '菊水'}
+                      {answers.manufacturer === 'b' && '畑鉄工所'}
+                      {answers.manufacturer === 'c' && '市橋'}
+                      {answers.manufacturer === 'd' && 'その他'}
+                    </span>
+                  </div>
+                )}
+                {answers.turret_count && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">立て数:</span>
+                    <span className="font-bold text-slate-900">{answers.turret_count}本</span>
+                  </div>
+                )}
+                {answers.changeover_time && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">切り替え時間:</span>
+                    <span className="font-bold text-slate-900">{answers.changeover_time}分/回</span>
+                  </div>
+                )}
+                {answers.weekly_changeovers && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">週の切り替え回数:</span>
+                    <span className="font-bold text-slate-900">{answers.weekly_changeovers}回</span>
+                  </div>
+                )}
+                {answers.powder_minimum && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">粉体最小量:</span>
+                    <span className="font-bold text-slate-900">{answers.powder_minimum}g</span>
+                  </div>
+                )}
+                {answers.powder_price_per_gram && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">粉体単価:</span>
+                    <span className="font-bold text-slate-900">¥{answers.powder_price_per_gram}/g</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* ROI情報があれば表示 */}
+            {answers.weekly_changeovers && answers.changeover_time && (
+              <div className="space-y-6 mb-8">
+                {/* 時間削減効果 */}
+                <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-xl p-6 border-2 border-green-300">
+                  <h3 className="text-xl font-bold text-green-900 mb-4">⏱️ 時間削減効果</h3>
+                  <div className="space-y-2 text-green-900">
+                    <div className="flex justify-between">
+                      <span>立て数:</span>
+                      <span className="font-bold">{answers.turret_count}本</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>削減率:</span>
+                      <span className="font-bold">{(Math.ceil(calculateYearlyReduction(answers.weekly_changeovers).reductionPercent * 100) / 100).toFixed(2)}%</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>年間削減時間:</span>
+                      <span className="font-bold">
+                        {(calculateYearlyReduction(answers.weekly_changeovers).reduction / 60).toFixed(1)}時間
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>年間削減日数:</span>
+                      <span className="font-bold">
+                        {((calculateYearlyReduction(answers.weekly_changeovers).reduction / 60) / 8).toFixed(1)}日分
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>人件費削減（時給¥3,000）:</span>
+                      <span className="font-bold">
+                        ¥{((calculateYearlyReduction(answers.weekly_changeovers).reduction / 60) * 3000).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 粉体削減効果 */}
+                {answers.powder_minimum && answers.powder_price_per_gram && (
+                  <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-6 border-2 border-purple-300">
+                    <h3 className="text-xl font-bold text-purple-900 mb-4">💊 粉体削減効果</h3>
+                    <div className="space-y-2 text-purple-900">
+                      <div className="flex justify-between">
+                        <span>年間削減量:</span>
+                        <span className="font-bold">
+                          {calculatePowderReduction().reducedPowder.toLocaleString()}g ({(calculatePowderReduction().reducedPowder / 1000).toFixed(1)}kg)
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>粉体コスト削減:</span>
+                        <span className="font-bold">
+                          ¥{Math.ceil(calculatePowderReduction().savedCost).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 合計削減効果 */}
+                <div className="bg-gradient-to-r from-indigo-600 to-blue-700 rounded-xl p-6 text-white">
+                  <h3 className="text-xl font-bold mb-4">💰 合計年間削減額</h3>
+                  <div className="text-4xl font-bold text-yellow-300">
+                    ¥{(
+                      ((calculateYearlyReduction(answers.weekly_changeovers).reduction / 60) * 3000) + 
+                      (answers.powder_minimum && answers.powder_price_per_gram ? calculatePowderReduction().savedCost : 0)
+                    ).toLocaleString()}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 調査メモ */}
+            {surveyNotes.length > 0 && (
+              <div className="bg-amber-50 rounded-xl p-6 border-2 border-amber-300 mb-8">
+                <h3 className="text-xl font-bold text-amber-900 mb-4">📋 調査メモ</h3>
+                <ul className="space-y-2 text-sm text-amber-900">
+                  {surveyNotes.map((note, index) => (
+                    <li key={index} className="flex items-start">
+                      <span className="mr-2">•</span>
+                      <span>{note}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* アクションボタン */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              <button
+                onClick={handleRestart}
+                className="flex-1 bg-slate-200 text-slate-800 py-4 px-6 rounded-xl font-bold hover:bg-slate-300 transition-all duration-200"
+              >
+                新しい診断を開始
+              </button>
+              <button
+                onClick={() => window.print()}
+                className="flex-1 bg-gradient-to-r from-indigo-600 to-blue-700 text-white py-4 px-6 rounded-xl font-bold hover:from-indigo-700 hover:to-blue-800 transition-all duration-200 shadow-lg"
+              >
+                結果を印刷
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<RIVADecisionTree />);
+  </script>
+</body>
+</html>
